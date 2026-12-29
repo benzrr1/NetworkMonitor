@@ -10,6 +10,10 @@ try:
     print("Running. Press Ctrl+C to stop.")
    
     while True:
+        with open("watchlist.json", "r", encoding="utf-8") as file:
+             data = json.load(file)
+
+        watchlist = data["ips"]
         connections = psutil.net_connections(kind='inet')
         current = set()
 
@@ -45,16 +49,23 @@ try:
             
                 print("local: (Not Found)")
 
+            ioc_match = False
+            
             if connection.raddr:
 
                 print(f"Remote: {connection.raddr.ip}:{connection.raddr.port}")
 
+                if connection.raddr.ip in watchlist:
+                   print("ALERT! IOC Match!")
+
             else: 
                 print("Remote: (Not found)")
 
+            
+
 
             print(f"status: {connection.status}")
-                   
+            
 
             connections_json = {
              "pid": pid,
@@ -66,6 +77,8 @@ try:
 
             with open("data.jsonl", "a", encoding="utf-8") as file:
                  file.write(json.dumps(connections_json, ensure_ascii=False) + "\n")
+
+
 
         previous = current
 
