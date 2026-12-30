@@ -4,16 +4,48 @@ from datetime import datetime, timezone
 import json
 
 
+def format_address(address):
+    if address:
+       return f"{address.ip}:{address.port}"
+    else:
+       return "Not found" 
+
+def get_process_name(pid):
+     if pid is None:
+        return "Unknown"
+     
+     try:
+         process = psutil.Process(pid)
+         return process.name()
+     except (psutil.NoSuchProcess, psutil.AccessDenied):
+         return "Unknown"
+
+def check_ioc(address,watchlist):
+    if address:
+       if address.ip in watchlist:
+          return True
+    
+    return False
+
+
+def load_watchlist():
+    try:
+        with open("watchlist.json", "r", encoding="utf-8") as file:
+             data = json.load(file)
+     
+        return data["ips"]
+    
+    except FileNotFoundError:
+        raise SystemExit("Watchlist file not found")
+    except json.JSONDecodeError:
+        raise SystemExit("Invalid watchlist JSON")
+    
 try:
     previous = set()
 
     print("Running. Press Ctrl+C to stop.")
-   
+    watchlist = load_watchlist()
     while True:
-        with open("watchlist.json", "r", encoding="utf-8") as file:
-             data = json.load(file)
-
-        watchlist = data["ips"]
         connections = psutil.net_connections(kind='inet')
         current = set()
 
@@ -27,42 +59,22 @@ try:
             if connection_key in previous:
                  continue
 
+
+
+
             utc_now = datetime.now(timezone.utc).isoformat()
 
             pid = connection.pid
-            if pid is not None:
-                try:
-                    process = psutil.Process(pid)
-                    process_name = process.name()
-                    print(f"PID: {pid} | Process: {process_name}")
-                except psutil.NoSuchProcess: 
-                        print(f"Process: not found with PID {pid}")
-                except psutil.AccessDenied:
-                        print(f"Access denied to process {pid}")
-                
+            process_name = get_process_name(pid)
+            print(f"PID: {pid} | Process: {process_name}")
 
-            if connection.laddr:
+            print(f"Local: {format_address(connection.laddr)}")
+            print(f"Remote: {format_address(connection.raddr)}")
 
-                print(f"local: {connection.laddr.ip}:{connection.laddr.port}")
+            ioc_match = check_ioc(connection.raddr, watchlist)
 
-            else:
-            
-                print("local: (Not Found)")
-
-            ioc_match = False
-            
-            if connection.raddr:
-
-                print(f"Remote: {connection.raddr.ip}:{connection.raddr.port}")
-
-                if connection.raddr.ip in watchlist:
-                   print("ALERT! IOC Match!")
-
-            else: 
-                print("Remote: (Not found)")
-
-            
-
+            if ioc_match:
+                      print("ALERT! IOC Match!")
 
             print(f"status: {connection.status}")
             
@@ -72,6 +84,8 @@ try:
              "local": connection.laddr,
              "remote": connection.raddr,
              "status": connection.status,
+             "process": process_name,
+             "ioc_match": ioc_match,
              "timestamp": utc_now
              }
 
